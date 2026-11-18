@@ -28,17 +28,17 @@ spec:
                               - name: S3_ACCESS_KEY
                                 valueFrom:
                                     secretKeyRef:
-                                        name: s3-secret
+                                        name: $SECRET_NAME
                                         key: s3-key
                               - name: S3_SECRET_KEY
                                 valueFrom:
                                     secretKeyRef:
-                                        name: s3-secret
+                                        name: $SECRET_NAME
                                         key: s3-secret
                               - name: S3_ENDPOINT
                                 valueFrom:
                                     secretKeyRef:
-                                        name: s3-secret
+                                        name: $SECRET_NAME
                                         key: s3-endpoint
                               - name: WORKER_CPU_REQUEST
                                 valueFrom:
@@ -54,15 +54,15 @@ spec:
                           resources:
                               requests:
                                   cpu: 8
-                                  memory: 16Gi
+                                  memory: 64Gi
                               limits:
                                   cpu: 8
-                                  memory: 16Gi
+                                  memory: 64Gi
         workerGroupSpecs:
             - groupName: small-group
-              replicas: 5 # Initial number of worker nodes
-              minReplicas: 5
-              maxReplicas: 5
+              replicas: 4 # Initial number of worker nodes
+              minReplicas: 4
+              maxReplicas: 4
               rayStartParams: {}
               template:
                   spec:
@@ -74,38 +74,40 @@ spec:
                                 - name: S3_ACCESS_KEY
                                   valueFrom:
                                       secretKeyRef:
-                                          name: s3-secret
+                                          name: $SECRET_NAME
                                           key: s3-key
                                 - name: S3_SECRET_KEY
                                   valueFrom:
                                       secretKeyRef:
-                                          name: s3-secret
+                                          name: $SECRET_NAME
                                           key: s3-secret
                                 - name: S3_ENDPOINT
                                   valueFrom:
                                       secretKeyRef:
-                                          name: s3-secret
+                                          name: $SECRET_NAME
                                           key: s3-endpoint
                             image: quay.io/dataprep1/data-prep-kit/ededup-ray:latest
                             imagePullPolicy: Always
                             resources:
                                 requests:
-                                    cpu: 1
-                                    memory: 16Gi
+                                    cpu: 8
+                                    memory: 64Gi
                                 limits:
-                                    cpu: 1
-                                    memory: 16Gi
+                                    cpu: 8
+                                    memory: 64Gi
     # Job details
     # The command to execute the Python script
     entrypoint: >
         python -m dpk_ededup.ray.runtime
         --run_locally False
+        --ededup_doc_column contents
+        --ededup_doc_id_column doc_id
         --ededup_hash_cpu 0.5
         --ededup_num_hashes 2
         --data_s3_config "{'input_folder': '$S3_BUCKET_PATH/$EDEDUP_INPUT', 'output_folder': '$S3_BUCKET_PATH/$EDEDUP_OUTPUT'}"
         --data_files_to_use "[ '.parquet' ]" 
         --data_checkpointing False 
-        --runtime_num_workers 5
+        --runtime_num_workers 4
         --runtime_worker_options "{ 'num_cpus': 0.8, 'max_restarts': 0, 'max_task_retries': 0 }"
 
 #    --data_max_files -1

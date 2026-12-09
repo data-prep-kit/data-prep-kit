@@ -11,6 +11,7 @@
 # limitations under the License.
 ################################################################################
 import ast
+import copy
 import os
 from argparse import ArgumentParser, Namespace
 from typing import Any
@@ -188,5 +189,8 @@ class ClassificationTransformConfiguration(TransformConfiguration):
         """
         captured = CLIArgumentProvider.capture_parameters(args, cli_prefix, True)
         self.params = self.params | captured
-        self.logger.info(f"parameters are : {self.params}")
+        params_no_creds = copy.deepcopy(self.params)
+        if params_no_creds.get(model_credential_cli_param):
+            params_no_creds[model_credential_cli_param] = "****"
+        self.logger.info(f"parameters are : {params_no_creds}")
         return True

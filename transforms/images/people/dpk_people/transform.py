@@ -23,6 +23,7 @@ from data_processing.utils import CLIArgumentProvider
 from data_processing.multimodal.util import JsonUtils
 from dpk_people.peopledetect import PeopleDetect
 from dpk_people.faceblur import *
+import copy
 import os
 
 from data_processing.utils import get_dpk_logger
@@ -260,5 +261,8 @@ class PeopleTransformConfiguration(AbstractMultimodalTransformConfiguration):
         """
         captured = CLIArgumentProvider.capture_parameters(args, cli_prefix, False)
         self.params = self.params | captured
-        self.logger.info(f"parameters are : {self.params}")
+        params_no_creds = copy.deepcopy(self.params)
+        if params_no_creds.get(model_credential_key):
+            params_no_creds[model_credential_key] = "****"
+        self.logger.info(f"parameters are : {params_no_creds}")
         return True

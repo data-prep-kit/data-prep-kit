@@ -112,6 +112,25 @@ class KFPUtils:
 
         return f"{ray_name[:9]}-{ray_name_suffix}"
 
+    # Flag-name fragments (regex) whose values must never appear in logs
+    _SENSITIVE_KEYS = frozenset(
+        {"cred", "token", "secret", "password", "passwd", "api_?key", "access_?key", "private_?key"}
+    )
+
+    @staticmethod
+    def _redact_req(res: str) -> str:
+        """
+        Replace the value of any --flag whose name contains a sensitive keyword with "****".
+        The value is everything up to the next --flag= (or the end of the string), so double-quoted,
+        single-quoted, unquoted and embedded-quote values are all masked.
+        """
+        return re.sub(
+            r"(--[^\s=]*(?:" + "|".join(sorted(KFPUtils._SENSITIVE_KEYS)) + r")[^\s=]*=).*?(?=\s--[^\s=]+=|\s*$)",
+            r'\1"****"',
+            res,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+
     @staticmethod
     def dict_to_req(d: dict[str, Any], executor: str = "transformer_launcher.py") -> str:
         res = f"python {executor} "
@@ -126,7 +145,7 @@ class KFPUtils:
                 else:
                     res += f"--{key}={value} "
 
-        logger.info(f"request to execute: {res}")
+        logger.info(f"request to execute: {KFPUtils._redact_req(res)}")
         return res
 
     # Load a string that represents a json to python dictionary

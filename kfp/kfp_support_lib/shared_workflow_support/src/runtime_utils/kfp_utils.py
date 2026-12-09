@@ -112,27 +112,45 @@ class KFPUtils:
 
         return f"{ray_name[:9]}-{ray_name_suffix}"
 
-    # Flag-name fragments (regex) whose values must never appear in logs
-    _SENSITIVE_KEYS = frozenset(
-        {"cred", "token", "secret", "password", "passwd", "api_?key", "access_?key", "private_?key"}
+    _SENSITIVE_KEY_PATTERN = re.compile(
+        r"(?:^|[_-])(?:cred(?:ential)?s?|tokens?|secrets?|passwords?|passwds?|"
+        r"(?:api|access|private)[_-]?keys?)(?=$|[_-])",
+        flags=re.IGNORECASE,
+    )
+    _REQUEST_ARGUMENT_PATTERN = re.compile(
+        r"(?P<prefix>--(?P<key>[^\s=]+)=).*?(?=\s--[^\s=]+=|\s*$)",
+        flags=re.DOTALL,
     )
 
     @staticmethod
+    def _is_sensitive_key(key: str) -> bool:
+        return bool(KFPUtils._SENSITIVE_KEY_PATTERN.search(key))
+
+    @staticmethod
     def _redact_req(res: str) -> str:
-        """
-        Replace the value of any --flag whose name contains a sensitive keyword with "****".
-        The value is everything up to the next --flag= (or the end of the string), so double-quoted,
-        single-quoted, unquoted and embedded-quote values are all masked.
-        """
-        return re.sub(
-            r"(--[^\s=]*(?:" + "|".join(sorted(KFPUtils._SENSITIVE_KEYS)) + r")[^\s=]*=).*?(?=\s--[^\s=]+=|\s*$)",
-            r'\1"****"',
-            res,
-            flags=re.IGNORECASE | re.DOTALL,
-        )
+        """Mask values of command-line options whose names identify secret material."""
+
+        def redact(match: re.Match[str]) -> str:
+            if KFPUtils._is_sensitive_key(match.group("key")):
+                return f'{match.group("prefix")}"****"'
+            return match.group(0)
+
+        return KFPUtils._REQUEST_ARGUMENT_PATTERN.sub(redact, res)
 
     @staticmethod
     def dict_to_req(d: dict[str, Any], executor: str = "transformer_launcher.py") -> str:
+        sensitive_keys = [
+            str(key)
+            for key, value in d.items()
+            if str(value) != "" and KFPUtils._is_sensitive_key(str(key))
+        ]
+        if sensitive_keys:
+            names = ", ".join(f"--{key}" for key in sensitive_keys)
+            raise ValueError(
+                f"Sensitive parameters ({names}) cannot be passed as Ray command-line arguments; "
+                "provide them through secret-backed environment variables instead."
+            )
+
         res = f"python {executor} "
         for key, value in d.items():
             if str(value) != "":

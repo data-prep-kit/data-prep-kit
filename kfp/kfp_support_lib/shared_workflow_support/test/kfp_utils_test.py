@@ -20,7 +20,17 @@ from runtime_utils import kfp_utils
 
 @pytest.mark.parametrize(
     "flag",
-    ["hf_token", "data_s3_cred", "api_secret", "db_password", "access_key", "HF_TOKEN"],
+    [
+        "hf_token",
+        "data_s3_cred",
+        "api_secret",
+        "db_password",
+        "access_key",
+        "HF_TOKEN",
+        "api-key",
+        "access-key",
+        "private-key",
+    ],
 )
 def test_redact_req_masks_sensitive_flags(flag):
     req = f'python launcher.py --{flag}="super-secret-value" --other="x" '
@@ -60,7 +70,10 @@ def test_redact_req_does_not_over_match(flag):
 
 
 def test_redact_req_keeps_non_sensitive_values():
-    req = "python launcher.py --data_s3_config=\"{'input_folder': 'a/'}\" --data_max_files=-1 --flag=True "
+    req = (
+        "python launcher.py --data_s3_config=\"{'input_folder': 'a/'}\" "
+        "--data_max_files=-1 --cq_tokenizer=codeparrot/codeparrot --flag=True "
+    )
     assert KFPUtils._redact_req(req) == req
 
 
@@ -71,15 +84,27 @@ def test_redact_req_multiple_sensitive_flags():
     assert '--c="keep"' in redacted
 
 
-def test_dict_to_req_logs_redacted_but_returns_full_request():
-    params = {"hf_token": "hf_abc123", "data_s3_config": "{'input_folder': 'a/'}", "data_max_files": 5}
+@pytest.mark.parametrize("sensitive_key", ["hf_token", "gcls_model_credential", "api-key"])
+def test_dict_to_req_rejects_sensitive_parameters(sensitive_key):
+    params = {sensitive_key: "hf_abc123", "data_max_files": 5}
+    with mock.patch.object(kfp_utils.logger, "info") as log_info:
+        with pytest.raises(ValueError) as error:
+            KFPUtils.dict_to_req(params, executor="launcher.py")
+    assert "hf_abc123" not in str(error.value)
+    assert f"--{sensitive_key}" in str(error.value)
+    log_info.assert_not_called()
+
+
+def test_dict_to_req_logs_and_returns_non_sensitive_parameters():
+    params = {
+        "data_s3_config": "{'input_folder': 'a/'}",
+        "data_max_files": 5,
+        "cq_tokenizer": "codeparrot/codeparrot",
+    }
     with mock.patch.object(kfp_utils.logger, "info") as log_info:
         req = KFPUtils.dict_to_req(params, executor="launcher.py")
-    # the command that is actually submitted must be intact
-    assert '--hf_token="hf_abc123"' in req
     assert "--data_max_files=5" in req
-    # the logged message must not contain the secret
+    assert '--cq_tokenizer="codeparrot/codeparrot"' in req
     logged = " ".join(str(c.args[0]) for c in log_info.call_args_list)
-    assert "hf_abc123" not in logged
-    assert '--hf_token="****"' in logged
     assert "--data_max_files=5" in logged
+    assert '--cq_tokenizer="codeparrot/codeparrot"' in logged

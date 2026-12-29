@@ -51,3 +51,23 @@ expected_metadata_list = [
     {"original_table_rows": 3, "original_column_count": 2, "transformed_table_rows": 3, "transformed_column_count": 4},
     {},
 ]
+
+# Empty and whitespace-only rows pass through unredacted with no detected PII.
+blank_rows_table = pa.Table.from_pydict(
+    {
+        "contents": pa.array(
+            [
+                "My name is Tom chandler. Captain of the ship",
+                "",
+                "   \n\t ",
+            ]
+        ),
+        "doc_id": pa.array(["doc1", "doc2", "doc3"]),
+    }
+)
+blank_rows_expected_table = blank_rows_table.add_column(
+    0,
+    "transformed_contents",
+    [["My name is <PERSON>. Captain of the ship", "", ""]],
+)
+blank_rows_expected_table = blank_rows_expected_table.add_column(0, "detected_pii", [[["PERSON"], [], []]])

@@ -78,10 +78,13 @@ class PIIRedactorTransform(AbstractTableTransform):
 
     def _redact_pii(self, text: str):
         text = text.strip()
-        if text:
-            analyze_results, entity_types = self._analyze_pii(text)
-            anonymized_results = self.anonymizer.anonymize_text(text, analyze_results)
-            return anonymized_results.text, entity_types
+        if not text:
+            # Empty or whitespace-only row: nothing to redact. Return it the same
+            # way as a row with no detected PII, so one blank row cannot fail the file.
+            return text, []
+        analyze_results, entity_types = self._analyze_pii(text)
+        anonymized_results = self.anonymizer.anonymize_text(text, analyze_results)
+        return anonymized_results.text, entity_types
 
     def transform(self, table: pa.Table, file_name: Optional[str] = None) -> tuple[list[pa.Table], dict[str, Any]]:
         """
